@@ -37,6 +37,7 @@ console.log(matchThompson(r2, "aabbbc"))
 console.log(matchThompson(r2, "bbb"))
 
 console.log("Immutable")
+console.log(imm.compile(rAst))
 console.log(imm.matchImmutable(imm.compile(rAst), "aaabb"))
 console.log(imm.matchImmutable(imm.compile(rAst), "aabbbc"))
 console.log(imm.matchImmutable(imm.compile(rAst), "bbaaa"))

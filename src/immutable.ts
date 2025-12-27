@@ -41,9 +41,9 @@ type Pred = {
 const Pred = (pred: (s: string) => boolean): Pred => ({ _tag: "Pred", pred })
 type Jump = {
   _tag: "Jump"
-  idx: number
+  offset: number
 }
-const Jump = (idx: number): Jump => ({ _tag: "Jump", idx })
+const Jump = (offset: number): Jump => ({ _tag: "Jump", offset })
 type Split = {
   _tag: "Split"
   a: number
@@ -57,8 +57,9 @@ const Split = (a: number, b: number): Split => ({
 type Match = {
   _tag: "Match"
 }
+const Match = (): Match => ({ _tag: "Match" })
 
-export const compile = (ast: Expr): Inst[] => compileNode(ast)
+export const compile = (ast: Expr): Inst[] => compileNode(ast).concat(Match())
 
 const compileNode = (expr: Expr): Inst[] => {
   switch (expr._tag) {
@@ -76,22 +77,22 @@ const compileNode = (expr: Expr): Inst[] => {
       const xs = compileNode(expr.expr)
       switch (expr.op) {
         case "?": {
-          return [Split(0, xs.length), ...xs]
+          return [Split(1, xs.length + 1), ...xs]
         }
         case "??": {
-          return [Split(xs.length, 0), ...xs]
+          return [Split(xs.length + 1, 1), ...xs]
         }
         case "+": {
-          return [...xs, Split(0 - xs.length, 0)]
+          return [...xs, Split(0 - xs.length, 1)]
         }
         case "+?": {
-          return [...xs, Split(0, 0 - xs.length)]
+          return [...xs, Split(1, 0 - xs.length)]
         }
         case "*": {
-          return [Split(0, xs.length + 1), ...xs, Jump(0 - xs.length + 1)]
+          return [Split(1, xs.length + 2), ...xs, Jump(0 - (xs.length + 1))]
         }
         case "*?": {
-          return [Split(xs.length + 1, 0), ...xs, Jump(0 - xs.length + 1)]
+          return [Split(xs.length + 2, 1), ...xs, Jump(0 - (xs.length + 1))]
         }
       }
     }
@@ -111,37 +112,33 @@ const addThread = (threads: Thread[], pc: number): Thread[] => {
 }
 
 export const matchImmutable = (prog: Inst[], s: string): boolean => {
-  const xLoop = (xIdx: number, clist: Thread[], nlist: Thread[]): boolean => {
-    if (xIdx < s.length) {
-      const tLoop = (
-        cIdx: number,
-        remaining: Thread[],
-        nextNlist: Thread[]
-      ): { matched: boolean; nlist: Thread[] } => {
-        const pc = remaining[cIdx] ?? null
-        if (pc === null) return { matched: false, nlist: nextNlist }
+  const xLoop = (xIdx: number, clist: Thread[]): boolean => {
+    if (xIdx > s.length) return false
 
-        const inst = prog[pc]
-        switch (inst._tag) {
-          case "Pred": {
-            const c = s[xIdx]
-            return tLoop(
-              cIdx + 1,
-              remaining,
-              inst.pred(c) ? addThread(nextNlist, pc + 1) : nextNlist
-            )
-          }
-          case "Jump":
-            return tLoop(cIdx + 1, addThread(remaining, pc + inst.idx), nextNlist)
-          case "Split":
-            return tLoop(cIdx + 1, addThread(addThread(remaining, pc + inst.a), pc + inst.b), nextNlist)
-          case "Match":
-            return { matched: true, nlist: nextNlist }
+    const tLoop = (
+      cIdx: number,
+      clist: Thread[],
+      nlist: Thread[]
+    ): { matched: boolean; nlist: Thread[] } => {
+      const pc = clist[cIdx] ?? null
+      if (pc === null) return { matched: false, nlist }
+
+      const inst = prog[pc]
+      switch (inst._tag) {
+        case "Pred": {
+          const c = s[xIdx]
+          return tLoop(cIdx + 1, clist, inst.pred(c) ? addThread(nlist, pc + 1) : nlist)
         }
+        case "Jump":
+          return tLoop(cIdx + 1, addThread(clist, pc + inst.offset), nlist)
+        case "Split":
+          return tLoop(cIdx + 1, addThread(addThread(clist, pc + inst.a), pc + inst.b), nlist)
+        case "Match":
+          return { matched: true, nlist }
       }
-      const res = tLoop(0, clist, [])
-      return res.matched ? true : xLoop(xIdx + 1, res.nlist, [])
-    } else return false
+    }
+    const res = tLoop(0, clist, [])
+    return res.matched ? true : xLoop(xIdx + 1, res.nlist)
   }
-  return xLoop(0, [0], [])
+  return xLoop(0, [0])
 }

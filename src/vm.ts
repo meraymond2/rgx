@@ -46,10 +46,6 @@ export const SplitInst = (to1: number, to2: number): SplitInst => ({
   to2,
 })
 
-export type VM = {
-  pc: number
-}
-
 type Thread = {
   pc: number
   matches: number[]
@@ -85,6 +81,11 @@ const addThread = (
   }
 }
 
+const emptyMatches = (prog: Inst[]): number[] => {
+  const count = prog.reduce((acc, inst) => (inst._tag === "SaveInst" ? acc + 1 : acc), 0)
+  return Array(count).fill(undefined, 0, count)
+}
+
 /**
  * Ken Thompson's algorithm, adapted for the VM implementation. Because we don't
  * have backtracking, we know we only need to process each character once.
@@ -101,7 +102,7 @@ export const matchThompson = (prog: Inst[], s: string): number[] | false => {
   let clist: Thread[] = []
   // nlist is the next set of states that the NFA will be in, after processing the current character.
   let nlist: Thread[] = []
-  addThread(clist, 0, 0, prog, [], {})
+  addThread(clist, 0, 0, prog, emptyMatches(prog), {})
   // Need to iterate one more than the string length. If the last char is a
   // matched CharInst, we need to go around one more time to hit the MatchInst.
   let saved: number[] = []
@@ -114,14 +115,13 @@ export const matchThompson = (prog: Inst[], s: string): number[] | false => {
       const i = prog[t.pc]
       switch (i._tag) {
         case "CharInst":
-          if (i.char === c)
-            addThread(nlist, t.pc + 1, sp + 1, prog, t.matches, seen)
+          if (i.char === c) addThread(nlist, t.pc + 1, sp + 1, prog, t.matches, seen)
           break
         case "MatchInst":
           t.matches = t.matches.slice()
           t.matches[1] = sp
           matched = true
-          saved = t.matches.filter(_ => _ !== undefined)
+          saved = t.matches
           // If a thread matches, we want to skip the rest of the lower-priority
           // threads. For lazy quantifiers, this would mean that we would stop
           // on having matched, and not continue with the greedier branch.

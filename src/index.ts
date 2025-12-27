@@ -3,8 +3,10 @@ import { parse } from "./parser.ts"
 import { matchRecursive } from "./recusive.ts"
 import { matchNonRecursive } from "./non-recursive.ts"
 import { matchThompson } from "./vm.ts"
+import * as imm from "./immutable.ts"
 
 const r = compile(parse("a+b+"))
+const rAst = imm.Concat(imm.Repeat(imm.Char("a"), "+"), imm.Repeat(imm.Char("b"), "+"))
 const r2 = compile(parse("(a+)|(b+)"))
 
 console.log("Recursive")
@@ -33,3 +35,10 @@ console.log(matchThompson(r, "ab"))
 console.log(matchThompson(r, "a"))
 console.log(matchThompson(r2, "aabbbc"))
 console.log(matchThompson(r2, "bbb"))
+
+console.log("Immutable")
+console.log(imm.matchImmutable(imm.compile(rAst), "aaabb"))
+console.log(imm.matchImmutable(imm.compile(rAst), "aabbbc"))
+console.log(imm.matchImmutable(imm.compile(rAst), "bbaaa"))
+console.log(imm.matchImmutable(imm.compile(rAst), "ab"))
+console.log(imm.matchImmutable(imm.compile(rAst), "a"))

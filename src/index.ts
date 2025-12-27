@@ -6,15 +6,16 @@ import { matchThompson } from "./vm.ts"
 import * as imm from "./immutable.ts"
 
 const r = compile(parse("a+b+"))
-const rAst = imm.Concat(
-  imm.Capture(imm.Repeat(imm.Char("a"), "+")),
-  imm.Capture(imm.Repeat(imm.Char("b"), "+"))
-)
+const rAst = imm.Concat(imm.Repeat(imm.Char("a"), "+"), imm.Repeat(imm.Char("b"), "+"))
 const r2 = compile(parse("(a+)|(b+)"))
 const r2Ast = imm.Alt(
   imm.Capture(imm.Repeat(imm.Char("a"), "+")),
   imm.Capture(imm.Repeat(imm.Char("b"), "+"))
 )
+// const r2Ast = imm.Alt(
+//   imm.Capture(imm.Repeat(imm.Char("a"), "+")),
+//   imm.Capture(imm.Repeat(imm.Char("b"), "+"))
+// )
 
 // console.log("Recursive")
 // console.log(matchRecursive(r, "aaabb"))
@@ -43,12 +44,13 @@ const r2Ast = imm.Alt(
 // console.log(matchThompson(r2, "aabbbc"))
 // console.log(matchThompson(r2, "bbb"))
 
-console.log("Immutable")
-console.log(imm.compile(rAst))
-console.log(imm.matchImmutable(imm.compile(rAst), "aaabb"))
-// console.log(imm.matchImmutable(imm.compile(rAst), "aabbbc"))
-// console.log(imm.matchImmutable(imm.compile(rAst), "bbaaa"))
+// console.log("Immutable")
+// // console.log(imm.compile(rAst))
+// console.log("aaabb", imm.matchImmutable(imm.compile(rAst), "aaabb"))
+// console.log("aabbbc", imm.matchImmutable(imm.compile(rAst), "aabbbc"))
+// console.log("bbaaa", imm.matchImmutable(imm.compile(rAst), "bbaaa"))
+// console.log("ab", imm.matchImmutable(imm.compile(rAst), "ab"))
+// console.log("a", imm.matchImmutable(imm.compile(rAst), "a"))
+// console.log("aabbbc", imm.matchImmutable(imm.compile(r2Ast), "aabbbc"))
+console.log("bbb", imm.matchImmutable(imm.compile(r2Ast), "bbb"))
 // console.log(imm.compile(r2Ast))
-// console.log(imm.matchImmutable(imm.compile(r2Ast), "ab"))
-// console.log(imm.matchImmutable(imm.compile(r2Ast), "a"))
-// console.log(imm.matchImmutable(imm.compile(r2Ast), "cc"))

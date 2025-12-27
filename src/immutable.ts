@@ -148,35 +148,27 @@ const compileNode = (expr: Expr, saveCount: number): { insts: Inst[]; saveCount:
   }
 }
 
-type Thread = number
-
-const addThread = (threads: Thread[], pc: number): Thread[] => {
-  const existing = threads.find(x => x === pc)
-  return existing ? threads : threads.concat(pc)
-}
-
-type Thread2 = {
+type Thread = {
   pc: number
   matches: number[]
 }
 
-const addThread2 = (
-  threads: Thread2[],
+const addThread = (
+  threads: Thread[],
   prog: Inst[],
   pc: number,
   sp: number,
   matches: number[]
-): Thread2[] => {
+): Thread[] => {
   const inst = prog[pc]
-  // console.log("pc", pc, "inst", inst)
   switch (inst._tag) {
     case "Jump":
-      return addThread2(threads, prog, pc + inst.offset, sp, matches)
+      return addThread(threads, prog, pc + inst.offset, sp, matches)
     case "Save":
-      return addThread2(threads, prog, pc + 1, sp, set(matches, inst.matchIdx, sp))
+      return addThread(threads, prog, pc + 1, sp, set(matches, inst.matchIdx, sp))
     case "Split":
-      return addThread2(
-        addThread2(threads, prog, pc + inst.a, sp, matches),
+      return addThread(
+        addThread(threads, prog, pc + inst.a, sp, matches),
         prog,
         pc + inst.b,
         sp,
@@ -190,19 +182,33 @@ const addThread2 = (
 
 const set = <T>(xs: T[], idx: number, x: T): T[] => xs.toSpliced(idx, 1, x)
 
-export const matchImmutable = (input: { insts: Inst[]; saveCount: number }, s: string): boolean => {
+let matched = false
+let saved: number[] = []
+
+type State = {
+  matched: boolean
+  nlist: Thread[]
+  saved: number[] | null
+}
+
+export const matchImmutable = (
+  input: { insts: Inst[]; saveCount: number },
+  s: string
+): boolean | number[] => {
   const prog = input.insts
   const subMatches = Array(input.saveCount).fill(-1, 0, input.saveCount)
-  const xLoop = (xIdx: number, clist: Thread2[]): boolean => {
-    if (xIdx > s.length) return false
+  const xLoop = (xIdx: number, clist: Thread[], state: State): State => {
+    if (xIdx > s.length) return state
 
     const tLoop = (
       cIdx: number,
-      clist: Thread2[],
-      nlist: Thread2[]
-    ): { matched: boolean; nlist: Thread2[] } => {
+      clist: Thread[],
+      nlist: Thread[],
+      matched: boolean,
+      saved: number[] | null
+    ): State => {
       const t = clist[cIdx] ?? null
-      if (t === null) return { matched: false, nlist }
+      if (t === null) return { matched, nlist, saved }
       const { pc, matches } = t
 
       const inst = prog[pc]
@@ -212,23 +218,26 @@ export const matchImmutable = (input: { insts: Inst[]; saveCount: number }, s: s
           return tLoop(
             cIdx + 1,
             clist,
-            inst.pred(c) ? addThread2(nlist, prog, pc + 1, xIdx, matches) : nlist
+            inst.pred(c) ? addThread(nlist, prog, pc + 1, xIdx + 1, matches) : nlist,
+            matched,
+            saved
           )
         }
         case "Match":
-          console.log(xIdx)
-          const mmmms = set(matches, 1, xIdx)
-          const saved = mmmms
-          console.log(saved)
-          return { matched: true, nlist }
+          return tLoop(cIdx + 1, [], nlist, true, set(matches, 1, xIdx))
         case "Split":
         case "Jump":
         case "Save":
           throw Error(`Unreachable: ${inst._tag}`)
       }
     }
-    const res = tLoop(0, clist, [])
-    return res.matched ? true : xLoop(xIdx + 1, res.nlist)
+    const res = tLoop(0, clist, [], false, null)
+    return xLoop(xIdx + 1, res.nlist, res)
   }
-  return xLoop(0, addThread2([], prog, 0, 0, subMatches))
+  const res = xLoop(0, addThread([], prog, 0, 0, subMatches), {
+    matched: false,
+    saved: null,
+    nlist: [],
+  })
+  return res.matched && res.saved ? res.saved : false
 }

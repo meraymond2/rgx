@@ -1,5 +1,5 @@
-import { Expr, RegexAst } from "./parser"
-import { CharInst, Inst, SplitInst, JmpInst, MatchInst, SaveInst } from "./vm"
+import type { Expr, RegexAst } from "./parser.ts"
+import { CharInst, type Inst, SplitInst, JmpInst, MatchInst, SaveInst } from "./vm.ts"
 
 let labelCounter = 0
 

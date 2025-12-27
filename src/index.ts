@@ -1,6 +1,8 @@
-import { compile } from "./compile"
-import { parse } from "./parser"
-import { matchNonRecursive, matchRecursive, matchThompson } from "./vm"
+import { compile } from "./compile.ts"
+import { parse } from "./parser.ts"
+import { matchRecursive } from "./recusive.ts"
+import { matchNonRecursive } from "./non-recursive.ts"
+import { matchThompson } from "./vm.ts"
 
 const r = compile(parse("a+b+"))
 const r2 = compile(parse("(a+)|(b+)"))

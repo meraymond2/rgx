@@ -6,7 +6,10 @@ import { matchThompson } from "./vm.ts"
 import * as imm from "./immutable.ts"
 
 const r = compile(parse("a+b+"))
-const rAst = imm.Concat(imm.Repeat(imm.Char("a"), "+"), imm.Repeat(imm.Char("b"), "+"))
+const rAst = imm.Concat(
+  imm.Capture(imm.Repeat(imm.Char("a"), "+")),
+  imm.Capture(imm.Repeat(imm.Char("b"), "+"))
+)
 const r2 = compile(parse("(a+)|(b+)"))
 const r2Ast = imm.Alt(
   imm.Capture(imm.Repeat(imm.Char("a"), "+")),
@@ -40,11 +43,12 @@ const r2Ast = imm.Alt(
 // console.log(matchThompson(r2, "aabbbc"))
 // console.log(matchThompson(r2, "bbb"))
 
-// console.log("Immutable")
-// console.log(imm.compile(rAst))
-// console.log(imm.matchImmutable(imm.compile(rAst), "aaabb"))
+console.log("Immutable")
+console.log(imm.compile(rAst))
+console.log(imm.matchImmutable(imm.compile(rAst), "aaabb"))
 // console.log(imm.matchImmutable(imm.compile(rAst), "aabbbc"))
 // console.log(imm.matchImmutable(imm.compile(rAst), "bbaaa"))
-console.log(imm.compile(r2Ast))
-// console.log(imm.matchImmutable(imm.compile(rAst), "ab"))
-// console.log(imm.matchImmutable(imm.compile(rAst), "a"))
+// console.log(imm.compile(r2Ast))
+// console.log(imm.matchImmutable(imm.compile(r2Ast), "ab"))
+// console.log(imm.matchImmutable(imm.compile(r2Ast), "a"))
+// console.log(imm.matchImmutable(imm.compile(r2Ast), "cc"))

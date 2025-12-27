@@ -85,7 +85,7 @@ const compileNode = (expr: Expr, saveCount: number): { insts: Inst[]; saveCount:
       const right = compileNode(expr.right, left.saveCount)
       return {
         insts: [
-          Split(0, left.insts.length),
+          Split(1, left.insts.length),
           ...left.insts,
           Jump(right.insts.length),
           ...right.insts,
@@ -136,7 +136,6 @@ const compileNode = (expr: Expr, saveCount: number): { insts: Inst[]; saveCount:
         insts: [Pred(expr.pred)],
         saveCount,
       }
-
     case "Capture": {
       const res = compileNode(expr.expr, saveCount + 2)
       const xs = res.insts
@@ -162,86 +161,74 @@ type Thread2 = {
 }
 
 const addThread2 = (
-  list: Thread2[],
+  threads: Thread2[],
+  prog: Inst[],
   pc: number,
   sp: number,
-  prog: Inst[],
-  matches: number[],
-  seen: Record<number, true>
-): void => {
-  // const inst = prog[pc]
-  // switch (inst._tag) {
-  //   case "JmpInst":
-  //     addThread(list, inst.to, sp, prog, matches, seen)
-  //     break
-  //   case "SaveInst":
-  //     const matchesCopy = matches.slice()
-  //     matchesCopy[inst.position] = sp
-  //     addThread(list, pc + 1, sp, prog, matchesCopy, seen)
-  //     break
-  //   case "SplitInst":
-  //     addThread(list, inst.to1, sp, prog, matches, seen)
-  //     addThread(list, inst.to2, sp, prog, matches, seen)
-  //     break
-  //   default:
-  //     if (!seen[pc]) {
-  //       seen[pc] = true
-  //       list.push({ pc, matches })
-  //     }
-  // }
+  matches: number[]
+): Thread2[] => {
+  const inst = prog[pc]
+  // console.log("pc", pc, "inst", inst)
+  switch (inst._tag) {
+    case "Jump":
+      return addThread2(threads, prog, pc + inst.offset, sp, matches)
+    case "Save":
+      return addThread2(threads, prog, pc + 1, sp, set(matches, inst.matchIdx, sp))
+    case "Split":
+      return addThread2(
+        addThread2(threads, prog, pc + inst.a, sp, matches),
+        prog,
+        pc + inst.b,
+        sp,
+        matches
+      )
+    default:
+      // seen check?
+      return threads.concat({ pc, matches })
+  }
 }
 
-export const matchImmutable = (prog: Inst[], s: string): boolean => {
-  const xLoop = (xIdx: number, clist: Thread[]): boolean => {
+const set = <T>(xs: T[], idx: number, x: T): T[] => xs.toSpliced(idx, 1, x)
+
+export const matchImmutable = (input: { insts: Inst[]; saveCount: number }, s: string): boolean => {
+  const prog = input.insts
+  const subMatches = Array(input.saveCount).fill(-1, 0, input.saveCount)
+  const xLoop = (xIdx: number, clist: Thread2[]): boolean => {
     if (xIdx > s.length) return false
 
     const tLoop = (
       cIdx: number,
-      clist: Thread[],
-      nlist: Thread[]
-    ): { matched: boolean; nlist: Thread[] } => {
-      const pc = clist[cIdx] ?? null
-      if (pc === null) return { matched: false, nlist }
+      clist: Thread2[],
+      nlist: Thread2[]
+    ): { matched: boolean; nlist: Thread2[] } => {
+      const t = clist[cIdx] ?? null
+      if (t === null) return { matched: false, nlist }
+      const { pc, matches } = t
 
       const inst = prog[pc]
       switch (inst._tag) {
         case "Pred": {
           const c = s[xIdx]
-          return tLoop(cIdx + 1, clist, inst.pred(c) ? addThread(nlist, pc + 1) : nlist)
+          return tLoop(
+            cIdx + 1,
+            clist,
+            inst.pred(c) ? addThread2(nlist, prog, pc + 1, xIdx, matches) : nlist
+          )
         }
-        case "Jump":
-          return tLoop(cIdx + 1, addThread(clist, pc + inst.offset), nlist)
-        case "Split":
-          return tLoop(cIdx + 1, addThread(addThread(clist, pc + inst.a), pc + inst.b), nlist)
         case "Match":
+          console.log(xIdx)
+          const mmmms = set(matches, 1, xIdx)
+          const saved = mmmms
+          console.log(saved)
           return { matched: true, nlist }
+        case "Split":
+        case "Jump":
         case "Save":
           throw Error(`Unreachable: ${inst._tag}`)
-
-        /*
-            case "CharInst":
-          if (i.char === c)
-            addThread(nlist, t.pc + 1, sp + 1, prog, t.matches, seen)
-          break
-        case "MatchInst":
-          t.matches = t.matches.slice()
-          t.matches[1] = sp
-          matched = true
-          saved = t.matches.filter(_ => _ !== undefined)
-          // If a thread matches, we want to skip the rest of the lower-priority
-          // threads. For lazy quantifiers, this would mean that we would stop
-          // on having matched, and not continue with the greedier branch.
-          clist = []
-          break
-        case "JmpInst":
-        case "SaveInst":
-        case "SplitInst":
-          throw Error(`Unreachable: ${i._tag}`)
-          */
       }
     }
     const res = tLoop(0, clist, [])
     return res.matched ? true : xLoop(xIdx + 1, res.nlist)
   }
-  return xLoop(0, [0])
+  return xLoop(0, addThread2([], prog, 0, 0, subMatches))
 }

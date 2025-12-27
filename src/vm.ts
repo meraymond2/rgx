@@ -50,15 +50,39 @@ export type VM = {
   pc: number
 }
 
-// Add a state to the list. We don't want duplicates because we only need to
-// process each state once. Not efficient.
-const addThread = (list: Thread[], thread: Thread) => {
-  if (!list.find(t => t.pc === thread.pc)) list.push(thread)
-}
-
 type Thread = {
   pc: number
   matches: number[]
+}
+
+const addThread = (
+  list: Thread[],
+  pc: number,
+  sp: number,
+  prog: Inst[],
+  matches: number[],
+  seen: Record<number, true>
+): void => {
+  const inst = prog[pc]
+  switch (inst._tag) {
+    case "JmpInst":
+      addThread(list, inst.to, sp, prog, matches, seen)
+      break
+    case "SaveInst":
+      const matchesCopy = matches.slice()
+      matchesCopy[inst.position] = sp
+      addThread(list, pc + 1, sp, prog, matchesCopy, seen)
+      break
+    case "SplitInst":
+      addThread(list, inst.to1, sp, prog, matches, seen)
+      addThread(list, inst.to2, sp, prog, matches, seen)
+      break
+    default:
+      if (!seen[pc]) {
+        seen[pc] = true
+        list.push({ pc, matches })
+      }
+  }
 }
 
 /**
@@ -66,26 +90,23 @@ type Thread = {
  * have backtracking, we know we only need to process each character once.
  * Rather than backtracking, we check all the possibilities for the current
  * character. Any that pass get progressed and will be checked for the next
- * char. If they don't pass, they're just discarded. If we introduce a split,
- * we add both to the current to-process list, and both get checked against the
- * current char.
- *
- * This works, but does not have the expected behaviour for matches, because
- * it's not greedy. If the regex ends on a repetition, it will split, and one
- * thread will be added to check for more chars, but the other will hit the
- * match instruction and finish. The backtracking implementations don't have
- * this problem, because they run each branch to completion before trying the
- * next one, and the greedy branch happens to be first in the split.
+ * char. If they don't pass, they're just discarded. When we add the next
+ * instruction to the to-process list, we recursively resolve any ‘control’
+ * instructions. That way the thread-priority is preserved, which might not
+ * happen if we interleaved them with the threads in the main loop.
  */
 export const matchThompson = (prog: Inst[], s: string): number[] | false => {
-  // clist is the current set of states that the NFA is in
+  let matched = false
+  // clist is the current set of states that the NFA is in.
   let clist: Thread[] = []
-  // nlist is the next set of states that the NFA will be in, after processing the current character
+  // nlist is the next set of states that the NFA will be in, after processing the current character.
   let nlist: Thread[] = []
-  addThread(clist, { pc: 0, matches: [].slice() })
+  addThread(clist, 0, 0, prog, [], {})
   // Need to iterate one more than the string length. If the last char is a
   // matched CharInst, we need to go around one more time to hit the MatchInst.
+  let saved: number[] = []
   for (let sp = 0; sp <= s.length; sp++) {
+    let seen: Record<number, true> = {}
     const c = s[sp]
     // This has to be a for-loop because the length changes during processing.
     for (let idx = 0; idx < clist.length; idx++) {
@@ -93,30 +114,27 @@ export const matchThompson = (prog: Inst[], s: string): number[] | false => {
       const i = prog[t.pc]
       switch (i._tag) {
         case "CharInst":
-          if (i.char === c) {
-            addThread(nlist, { pc: t.pc + 1, matches: t.matches.slice() })
-            break
-          } else {
-            break
-          }
-        case "JmpInst":
-          addThread(clist, { pc: i.to, matches: t.matches.slice() })
+          if (i.char === c)
+            addThread(nlist, t.pc + 1, sp + 1, prog, t.matches, seen)
           break
         case "MatchInst":
+          t.matches = t.matches.slice()
           t.matches[1] = sp
-          return t.matches.filter(_ => _ !== undefined)
-        case "SplitInst":
-          addThread(clist, { pc: i.to1, matches: t.matches.slice() })
-          addThread(clist, { pc: i.to2, matches: t.matches.slice() })
+          matched = true
+          saved = t.matches.filter(_ => _ !== undefined)
+          // If a thread matches, we want to skip the rest of the lower-priority
+          // threads. For lazy quantifiers, this would mean that we would stop
+          // on having matched, and not continue with the greedier branch.
+          clist = []
           break
+        case "JmpInst":
         case "SaveInst":
-          t.matches[i.position] = sp
-          addThread(clist, { pc: t.pc + 1, matches: t.matches.slice() })
-          break
+        case "SplitInst":
+          throw Error(`Unreachable: ${i._tag}`)
       }
     }
     clist = nlist
     nlist = []
   }
-  return false
+  return matched ? saved : false
 }

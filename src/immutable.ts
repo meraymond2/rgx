@@ -85,9 +85,9 @@ const compileNode = (expr: Expr, saveCount: number): { insts: Inst[]; saveCount:
       const right = compileNode(expr.right, left.saveCount)
       return {
         insts: [
-          Split(1, left.insts.length),
+          Split(1, left.insts.length + 2),
           ...left.insts,
-          Jump(right.insts.length),
+          Jump(right.insts.length + 1),
           ...right.insts,
         ],
         saveCount: right.saveCount,

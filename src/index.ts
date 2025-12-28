@@ -12,10 +12,6 @@ const r2Ast = imm.Alt(
   imm.Capture(imm.Repeat(imm.Char("a"), "+")),
   imm.Capture(imm.Repeat(imm.Char("b"), "+"))
 )
-// const r2Ast = imm.Alt(
-//   imm.Capture(imm.Repeat(imm.Char("a"), "+")),
-//   imm.Capture(imm.Repeat(imm.Char("b"), "+"))
-// )
 
 // console.log("Recursive")
 // console.log(matchRecursive(r, "aaabb"))
@@ -51,6 +47,6 @@ const r2Ast = imm.Alt(
 // console.log("bbaaa", imm.matchImmutable(imm.compile(rAst), "bbaaa"))
 // console.log("ab", imm.matchImmutable(imm.compile(rAst), "ab"))
 // console.log("a", imm.matchImmutable(imm.compile(rAst), "a"))
-// console.log("aabbbc", imm.matchImmutable(imm.compile(r2Ast), "aabbbc"))
-console.log("bbb", imm.matchImmutable(imm.compile(r2Ast), "bbb"))
-// console.log(imm.compile(r2Ast))
+console.log("aabbbc", imm.matchImmutable(imm.compile(r2Ast), "aabbbc"))
+console.log("bbb", imm.matchImmutable(imm.compile(r2Ast), "aa"))
+console.log(imm.compile(r2Ast).insts.map((x, i) => [i, x]))

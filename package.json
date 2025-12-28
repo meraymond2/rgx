@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "lint": "npx prettier -w src/*.ts src/**/*.ts",
-    "start": "node src/index.ts"
+    "start": "node src/index.ts",
+    "test": "vitest"
   },
   "devDependencies": {
     "@types/node": "^25.0.3",
     "prettier": "^3.7.4",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.16"
   },
   "prettier": {
     "arrowParens": "avoid",

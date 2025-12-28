@@ -33,6 +33,10 @@ type Predicate = {
   pred: (s: string) => boolean
 }
 export const Char = (c: string): Predicate => ({ _tag: "Predicate", pred: (s: string) => s === c })
+export const Str = (s: string): Expr => {
+  const [head, ...tail] = s
+  return tail.reduce<Expr>((acc, c) => Concat(acc, Char(c)), Char(head))
+}
 
 type Inst = Pred | Jump | Split | Match | Save
 type Pred = {

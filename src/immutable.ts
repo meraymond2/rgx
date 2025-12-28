@@ -195,50 +195,74 @@ type State = {
   saved: number[] | null
 }
 
+const charLoop = (s: string, prog: Inst[], xIdx: number, clist: Thread[], state: State): State => {
+  if (xIdx > s.length) return state
+
+  const res = threadLoop(s, prog, xIdx, 0, clist, [], false, null)
+  return charLoop(s, prog, xIdx + 1, res.nlist, res)
+}
+const charLoopPartial = (
+  s: string,
+  prog: Inst[],
+  xIdx: number,
+  clist: Thread[],
+  state: State
+): State => {
+  if (xIdx > s.length) return state
+  const res = threadLoop(s, prog, xIdx, 0, clist, [], false, null)
+  if (res.nlist.length === 0) {
+    return res
+  }
+  return charLoopPartial(s, prog, xIdx + 1, res.nlist, res)
+}
+
+const threadLoop = (
+  s: string,
+  prog: Inst[],
+  xIdx: number,
+  cIdx: number,
+  clist: Thread[],
+  nlist: Thread[],
+  matched: boolean,
+  saved: number[] | null
+): State => {
+  const t = clist[cIdx] ?? null
+  if (t === null) return { matched, nlist, saved }
+  const { pc, matches } = t
+
+  const inst = prog[pc]
+  switch (inst._tag) {
+    case "Pred": {
+      const c = s[xIdx]
+      return threadLoop(
+        s,
+        prog,
+        xIdx,
+        cIdx + 1,
+        clist,
+        inst.pred(c) ? addThread(nlist, prog, pc + 1, xIdx + 1, matches) : nlist,
+        matched,
+        saved
+      )
+    }
+    case "Match":
+      return threadLoop(s, prog, xIdx, cIdx + 1, [], nlist, true, set(matches, 1, xIdx))
+    case "Split":
+    case "Jump":
+    case "Save":
+      throw Error(`Unreachable: ${inst._tag}`)
+  }
+}
+
 export const matchImmutable = (
   input: { insts: Inst[]; saveCount: number },
-  s: string
+  s: string,
+  matchType: "partial" | "full" = "full"
 ): boolean | number[] => {
   const prog = input.insts
   const subMatches = Array(input.saveCount).fill(-1, 0, input.saveCount)
-  const xLoop = (xIdx: number, clist: Thread[], state: State): State => {
-    if (xIdx > s.length) return state
-
-    const tLoop = (
-      cIdx: number,
-      clist: Thread[],
-      nlist: Thread[],
-      matched: boolean,
-      saved: number[] | null
-    ): State => {
-      const t = clist[cIdx] ?? null
-      if (t === null) return { matched, nlist, saved }
-      const { pc, matches } = t
-
-      const inst = prog[pc]
-      switch (inst._tag) {
-        case "Pred": {
-          const c = s[xIdx]
-          return tLoop(
-            cIdx + 1,
-            clist,
-            inst.pred(c) ? addThread(nlist, prog, pc + 1, xIdx + 1, matches) : nlist,
-            matched,
-            saved
-          )
-        }
-        case "Match":
-          return tLoop(cIdx + 1, [], nlist, true, set(matches, 1, xIdx))
-        case "Split":
-        case "Jump":
-        case "Save":
-          throw Error(`Unreachable: ${inst._tag}`)
-      }
-    }
-    const res = tLoop(0, clist, [], false, null)
-    return xLoop(xIdx + 1, res.nlist, res)
-  }
-  const res = xLoop(0, addThread([], prog, 0, 0, subMatches), {
+  const f = matchType === "full" ? charLoop : charLoopPartial
+  const res = f(s, prog, 0, addThread([], prog, 0, 0, subMatches), {
     matched: false,
     saved: null,
     nlist: [],

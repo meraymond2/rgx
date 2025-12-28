@@ -120,3 +120,34 @@ describe("capture", () => {
     expect(matchImmutable(prog, "cascat!")).toEqual(false)
   })
 })
+
+describe("partial", () => {
+  test("c", () => {
+    const r = Str("c")
+    const prog = compile(r)
+
+    expect(matchImmutable(prog, "ca", "full")).toEqual(false)
+    expect(matchImmutable(prog, "ca", "partial")).toEqual([0, 1])
+    expect(matchImmutable(prog, "cat!", "partial")).toEqual([0, 1])
+    expect(matchImmutable(prog, "cascat!", "partial")).toEqual([0, 1])
+  })
+
+  test("a+ | b+", () => {
+    const r = Alt(Capture(Repeat(Char("a"), "+")), Capture(Repeat(Char("b"), "+")))
+    const prog = compile(r)
+
+    expect(matchImmutable(prog, "aaaa", "full")).toEqual([0, 4, 0, 4, -1, -1])
+    expect(matchImmutable(prog, "aaaa", "partial")).toEqual([0, 4, 0, 4, -1, -1])
+    expect(matchImmutable(prog, "aaaabbbb", "partial")).toEqual([0, 4, 0, 4, -1, -1])
+    expect(matchImmutable(prog, "bbbb", "partial")).toEqual([0, 4, -1, -1, 0, 4])
+    expect(matchImmutable(prog, "bbbbaaaa", "partial")).toEqual([0, 4, -1, -1, 0, 4])
+    expect(matchImmutable(prog, "aaaacccc", "partial")).toEqual([0, 4, 0, 4, -1, -1])
+    expect(matchImmutable(prog, "ccccaaaa", "partial")).toEqual(false)
+    expect(
+      matchImmutable(prog, "a really long text that doesn't really go anywhere", "partial")
+    ).toEqual([0, 1, 0, 1, -1, -1])
+    expect(
+      matchImmutable(prog, "a really long text that doesn't really go anywhere", "full")
+    ).toEqual(false)
+  })
+})

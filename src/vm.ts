@@ -56,28 +56,24 @@ const addThread = (
   pc: number,
   sp: number,
   prog: Inst[],
-  matches: number[],
-  seen: Record<number, true>
+  matches: number[]
 ): void => {
   const inst = prog[pc]
   switch (inst._tag) {
     case "JmpInst":
-      addThread(list, inst.to, sp, prog, matches, seen)
+      addThread(list, inst.to, sp, prog, matches)
       break
     case "SaveInst":
       const matchesCopy = matches.slice()
       matchesCopy[inst.position] = sp
-      addThread(list, pc + 1, sp, prog, matchesCopy, seen)
+      addThread(list, pc + 1, sp, prog, matchesCopy)
       break
     case "SplitInst":
-      addThread(list, inst.to1, sp, prog, matches, seen)
-      addThread(list, inst.to2, sp, prog, matches, seen)
+      addThread(list, inst.to1, sp, prog, matches)
+      addThread(list, inst.to2, sp, prog, matches)
       break
     default:
-      if (!seen[pc]) {
-        seen[pc] = true
-        list.push({ pc, matches })
-      }
+      list.push({ pc, matches })
   }
 }
 
@@ -102,12 +98,11 @@ export const matchThompson = (prog: Inst[], s: string): number[] | false => {
   let clist: Thread[] = []
   // nlist is the next set of states that the NFA will be in, after processing the current character.
   let nlist: Thread[] = []
-  addThread(clist, 0, 0, prog, emptyMatches(prog), {})
+  addThread(clist, 0, 0, prog, emptyMatches(prog))
   // Need to iterate one more than the string length. If the last char is a
   // matched CharInst, we need to go around one more time to hit the MatchInst.
   let saved: number[] = []
   for (let sp = 0; sp <= s.length; sp++) {
-    let seen: Record<number, true> = {}
     const c = s[sp]
     // This has to be a for-loop because the length changes during processing.
     for (let idx = 0; idx < clist.length; idx++) {
@@ -115,7 +110,7 @@ export const matchThompson = (prog: Inst[], s: string): number[] | false => {
       const i = prog[t.pc]
       switch (i._tag) {
         case "CharInst":
-          if (i.char === c) addThread(nlist, t.pc + 1, sp + 1, prog, t.matches, seen)
+          if (i.char === c) addThread(nlist, t.pc + 1, sp + 1, prog, t.matches)
           break
         case "MatchInst":
           t.matches = t.matches.slice()

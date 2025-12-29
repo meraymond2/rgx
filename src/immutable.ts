@@ -157,96 +157,90 @@ type Thread = {
   matches: number[]
 }
 
-const addThread = (
-  threads: Thread[],
-  prog: Inst[],
-  pc: number,
-  sp: number,
-  matches: number[]
-): Thread[] => {
-  const inst = prog[pc]
+const addThread = (prog: Inst[], sp: number, list: Thread[], t: Thread): Thread[] => {
+  const inst = prog[t.pc]
   switch (inst._tag) {
     case "Jump":
-      return addThread(threads, prog, pc + inst.offset, sp, matches)
+      return addThread(prog, sp, list, { pc: t.pc + inst.offset, matches: t.matches })
     case "Save":
-      return addThread(threads, prog, pc + 1, sp, set(matches, inst.matchIdx, sp))
+      return addThread(prog, sp, list, {
+        pc: t.pc + 1,
+        matches: set(t.matches, inst.matchIdx, sp),
+      })
     case "Split":
       return addThread(
-        addThread(threads, prog, pc + inst.a, sp, matches),
         prog,
-        pc + inst.b,
         sp,
-        matches
+        addThread(prog, sp, list, { pc: t.pc + inst.a, matches: t.matches }),
+        {
+          pc: t.pc + inst.b,
+          matches: t.matches,
+        }
       )
     default:
-      // seen check?
-      return threads.concat({ pc, matches })
+      return list.concat(t)
   }
 }
 
 const set = <T>(xs: T[], idx: number, x: T): T[] => xs.toSpliced(idx, 1, x)
 
-let matched = false
-let saved: number[] = []
-
-type State = {
-  matched: boolean
-  nlist: Thread[]
-  saved: number[] | null
+type OuterLoopState = {
+  matches: number[] | null // if a thread has returned a match, the indices
+  nlist: Thread[] // the list of threads to process for the next char
+  sp: number // index into the string input
 }
 
-const charLoop = (s: string, prog: Inst[], xIdx: number, clist: Thread[], state: State): State => {
-  if (xIdx > s.length) return state
-
-  const res = threadLoop(s, prog, xIdx, 0, clist, [], false, null)
-  return charLoop(s, prog, xIdx + 1, res.nlist, res)
-}
-const charLoopPartial = (
-  s: string,
+const outerLoop = (
   prog: Inst[],
-  xIdx: number,
-  clist: Thread[],
-  state: State
-): State => {
-  if (xIdx > s.length) return state
-  const res = threadLoop(s, prog, xIdx, 0, clist, [], false, null)
-  if (res.nlist.length === 0) {
-    return res
+  s: string,
+  matchType: "partial" | "full",
+  state: OuterLoopState
+): number[] | null => {
+  if (state.sp > s.length) return state.matches
+
+  const next = innerLoop(prog, s, state.sp, {
+    idx: 0,
+    clist: state.nlist,
+    nlist: [],
+    matches: null,
+  })
+  if (matchType === "partial" && next.nlist.length === 0) {
+    return next.matches
   }
-  return charLoopPartial(s, prog, xIdx + 1, res.nlist, res)
+  return outerLoop(prog, s, matchType, next)
 }
 
-const threadLoop = (
-  s: string,
-  prog: Inst[],
-  xIdx: number,
-  cIdx: number,
-  clist: Thread[],
-  nlist: Thread[],
-  matched: boolean,
-  saved: number[] | null
-): State => {
-  const t = clist[cIdx] ?? null
-  if (t === null) return { matched, nlist, saved }
-  const { pc, matches } = t
+type InnerLoopState = {
+  idx: number // clist idx
+  clist: Thread[] // thread-list for current char
+  nlist: Thread[] // thread-list accumulator for next char
+  matches: number[] | null
+}
 
-  const inst = prog[pc]
+const innerLoop = (prog: Inst[], s: string, sp: number, state: InnerLoopState): OuterLoopState => {
+  const t = state.clist[state.idx] ?? null
+  if (t === null) return { matches: state.matches, nlist: state.nlist, sp: sp + 1 }
+
+  const inst = prog[t.pc]
   switch (inst._tag) {
     case "Pred": {
-      const c = s[xIdx]
-      return threadLoop(
-        s,
-        prog,
-        xIdx,
-        cIdx + 1,
-        clist,
-        inst.pred(c) ? addThread(nlist, prog, pc + 1, xIdx + 1, matches) : nlist,
-        matched,
-        saved
-      )
+      const c = s[sp]
+      return innerLoop(prog, s, sp, {
+        idx: state.idx + 1,
+        clist: state.clist,
+        nlist: inst.pred(c)
+          ? addThread(prog, sp + 1, state.nlist, { pc: t.pc + 1, matches: t.matches })
+          : state.nlist,
+        matches: state.matches,
+      })
     }
     case "Match":
-      return threadLoop(s, prog, xIdx, cIdx + 1, [], nlist, true, set(matches, 1, xIdx))
+      return innerLoop(prog, s, sp, {
+        idx: state.idx + 1,
+        clist: [],
+        nlist: state.nlist,
+        matches: set(t.matches, 1, sp),
+      })
     case "Split":
     case "Jump":
     case "Save":
@@ -254,28 +248,18 @@ const threadLoop = (
   }
 }
 
-export const matchPartial = (
-  prog: { insts: Inst[]; saveCount: number },
-  s: string
-): boolean | number[] => {
-  const subMatches = Array(prog.saveCount).fill(-1, 0, prog.saveCount)
-  const res = charLoopPartial(s, prog.insts, 0, addThread([], prog.insts, 0, 0, subMatches), {
-    matched: false,
-    saved: null,
-    nlist: [],
-  })
-  return res.matched && res.saved ? res.saved : false
-}
+const match =
+  (matchType: "partial" | "full") =>
+  (prog: { insts: Inst[]; saveCount: number }, s: string): number[] | null => {
+    const subMatches = Array(prog.saveCount).fill(-1, 0, prog.saveCount)
+    const initialClist = addThread(prog.insts, 0, [], { pc: 0, matches: subMatches })
+    return outerLoop(prog.insts, s, matchType, {
+      matches: null,
+      nlist: initialClist,
+      sp: 0,
+    })
+  }
 
-export const matchFull = (
-  prog: { insts: Inst[]; saveCount: number },
-  s: string
-): boolean | number[] => {
-  const subMatches = Array(prog.saveCount).fill(-1, 0, prog.saveCount)
-  const res = charLoop(s, prog.insts, 0, addThread([], prog.insts, 0, 0, subMatches), {
-    matched: false,
-    saved: null,
-    nlist: [],
-  })
-  return res.matched && res.saved ? res.saved : false
-}
+export const matchPartial = match("partial")
+
+export const matchFull = match("full")

@@ -254,15 +254,25 @@ const threadLoop = (
   }
 }
 
-export const matchImmutable = (
-  input: { insts: Inst[]; saveCount: number },
-  s: string,
-  matchType: "partial" | "full" = "full"
+export const matchPartial = (
+  prog: { insts: Inst[]; saveCount: number },
+  s: string
 ): boolean | number[] => {
-  const prog = input.insts
-  const subMatches = Array(input.saveCount).fill(-1, 0, input.saveCount)
-  const f = matchType === "full" ? charLoop : charLoopPartial
-  const res = f(s, prog, 0, addThread([], prog, 0, 0, subMatches), {
+  const subMatches = Array(prog.saveCount).fill(-1, 0, prog.saveCount)
+  const res = charLoopPartial(s, prog.insts, 0, addThread([], prog.insts, 0, 0, subMatches), {
+    matched: false,
+    saved: null,
+    nlist: [],
+  })
+  return res.matched && res.saved ? res.saved : false
+}
+
+export const matchFull = (
+  prog: { insts: Inst[]; saveCount: number },
+  s: string
+): boolean | number[] => {
+  const subMatches = Array(prog.saveCount).fill(-1, 0, prog.saveCount)
+  const res = charLoop(s, prog.insts, 0, addThread([], prog.insts, 0, 0, subMatches), {
     matched: false,
     saved: null,
     nlist: [],
